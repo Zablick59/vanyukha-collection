@@ -74,6 +74,33 @@ test('PSN preserves newer dates, handles reset, and updates actual current owner
 test('PSN Free plan batch stays below 50 D1 queries',async()=>{const f=await fixture();const auth={Authorization:'Bearer '+f.env.PSN_SYNC_SECRET};await f.call('/api/internal/psn','POST',{state:'started'},auth);f.env.DB.count=0;const stats=Array.from({length:10},(_,n)=>({title:'A unique test game '+n,hours:1,date:'01.10.2026',image:''}));const r=await f.call('/api/internal/psn','POST',{stats},auth);assert.equal(r.status,200,JSON.stringify(r.json));assert.ok(f.env.DB.count<50,'Queries: '+f.env.DB.count);assert.equal((await f.call('/api/collection')).json.items.length,10);});
 test('malformed sync cannot change collection',async()=>{const f=await fixture();const auth={Authorization:'Bearer '+f.env.PSN_SYNC_SECRET};await f.call('/api/internal/psn','POST',{state:'started'},auth);assert.equal((await f.call('/api/internal/psn','POST',{stats:[{title:'x',hours:-10,date:'',image:''}]},auth)).status,400);assert.equal((await f.call('/api/collection')).json.items.length,0);});
 
+test('PSN matches Anno across console edition names and uses the canonical platform', async () => {
+ const f=await fixture();
+ await f.login();
+ const entry=await f.call('/api/items','POST',{
+  category:'games', title:'Anno 1800 Console Edition', platform:'PC (Steam) + PlayStation + PS5 Pro',
+  rating:'8', hours:'0.2', image:'https://example.com/anno.jpg',
+ });
+ assert.equal(entry.status,201);
+ assert.equal(entry.json.item.platform,'PC (Steam) + PS5 Pro');
+ await f.env.DB.prepare('INSERT INTO psn_baseline VALUES (?,?)').bind('Anno 1800',0.2).run();
+ const auth={Authorization:'Bearer '+f.env.PSN_SYNC_SECRET};
+ await f.call('/api/internal/psn','POST',{state:'started'},auth);
+ const response=await f.call('/api/internal/psn','POST',{stats:[
+  {title:'Anno 1800',hours:0.5,date:'01.10.2026',image:''},
+  {title:'New console game',hours:1,date:'01.10.2026',image:''},
+ ]},auth);
+ assert.deepEqual(response.json,{updated:1,added:1});
+ const [anno,newGame]=(await f.call('/api/collection')).json.items;
+ assert.equal(anno.id,entry.json.item.id);
+ assert.equal(anno.title,entry.json.item.title);
+ assert.equal(anno.platform,'PC (Steam) + PS5 Pro');
+ assert.equal(anno.hours,'0.5 ч.');
+ assert.equal(anno.rating,'8/10');
+ assert.equal(anno.image,entry.json.item.image);
+ assert.equal(newGame.platform,'PS5 Pro');
+});
+
 test('review and comment persist separately, editing does not change insertion order',async()=>{
  const f=await fixture();await f.login();
  const first=await f.call('/api/items','POST',{...item,date:'01.01.2099',comment:'Короткий комментарий',review:'Первая часть рецензии.\n\n<script>literal text</script>'});
@@ -105,7 +132,9 @@ test('owner one-click native sync, protected runner, Free D1 budgets and schedul
   assert.equal((await f.call('/api/psn')).json.ready,true);
   const result=await f.call('/api/psn/sync','POST',{});assert.equal(result.status,200,JSON.stringify(result.json));assert.equal(result.json.added,20);
   const rows=(await f.call('/api/collection')).json.items;assert.equal(rows.length,21);const updated=rows.find(g=>g.id==='g1');
-  assert.equal(updated.hours,'21.5 ч.');for(const key of ['rating','comment','review','image','status','platform'])assert.equal(updated[key],game[key]);
+  assert.equal(updated.hours,'21.5 ч.');
+  assert.equal(updated.platform,'PC + PS5 Pro');
+  for(const key of ['rating','comment','review','image','status'])assert.equal(updated[key],game[key]);
   assert.ok(queries.every(n=>n<50),JSON.stringify(queries));
   const state=(await f.call('/api/psn')).json;assert.equal(state.running,false);assert.equal(Math.round((Date.parse(state.next_run)-Date.parse(state.last_success))/86400000),7);
   assert.ok(!JSON.stringify(state).includes('n'.repeat(64)));assert.ok(!JSON.stringify(result.json).includes('temporary-access-token'));

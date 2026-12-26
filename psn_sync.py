@@ -11,18 +11,26 @@ import storage
 LOCK=threading.Lock()
 CLIENT=None
 CLIENT_TOKEN=None
+CONSOLE_PLATFORM = 'PS5 Pro'
 
 
 def now(): return datetime.now(timezone.utc)
 def stamp(value): return value.isoformat()
 def get_token(): return storage.setting('PSN_NPSSO') or os.environ.get('PSN_NPSSO','')
 
+def normalize_platform(value, add_console=False):
+    platforms = [part.strip() for part in value.split('+') if part.strip()]
+    alias = r'(?:PlayStation(?:\s*[1-5])?|PS\s*[1-5])(?:\s+(?:Pro|Slim))?'
+    canonical = [CONSOLE_PLATFORM if re.fullmatch(alias, part, re.I) else part for part in platforms]
+    if add_console:
+        canonical.append(CONSOLE_PLATFORM)
+    return ' + '.join(dict.fromkeys(canonical))
 
 def normalized(title):
     value=title.lower().replace('®','').replace('™','')
     value=value.replace('grand theft auto','gta')
     value=re.sub(r'\s*(?:\[|\()?\s*(?:playstation\s*[45]|ps4\s*&\s*ps5|ps[45])\s*(?:\]|\))?','',value)
-    value=re.sub(r'\s+(?:enhanced|complete edition|definitive edition|special edition|director.s cut|remastered|stay human|ru)$','',value)
+    value=re.sub(r'\s+(?:console edition|enhanced|complete edition|definitive edition|special edition|director.s cut|remastered|stay human|ru)$','',value)
     return re.sub(r'[^\w]+','',value)
 
 
@@ -73,8 +81,7 @@ def apply_stats(stats):
                 old=json.dumps(item,sort_keys=True)
                 hours=float(str(item.get('hours','0')).replace(' ч.','') or 0)
                 item['hours']=f'{round(hours+delta,1):g} ч.'
-                if not re.search(r'PS[45]|PlayStation',item.get('platform',''),re.I):
-                    item['platform']=(item.get('platform','')+' + PlayStation').lstrip(' +')
+                item['platform']=normalize_platform(item.get('platform',''), add_console=True)
                 dates=[g['date'] for g in games if g['date']]+([item['date']] if item.get('date') else [])
                 if dates: item['date']=max(dates,key=lambda d:datetime.strptime(d,'%d.%m.%Y'))
                 if not item.get('image'): item['image']=games[0]['image']
@@ -85,7 +92,7 @@ def apply_stats(stats):
                 game=games[0]
                 dates=[g['date'] for g in games if g['date']]
                 item={'id':'psn-'+hashlib.sha256(key.encode()).hexdigest()[:24],'title':re.sub('[®™]','',game['title']),
-                    'category':'games','status':'completed','rating':'','year':'','platform':'PlayStation',
+                    'category':'games','status':'completed','rating':'','year':'','platform':CONSOLE_PLATFORM,
                     'hours':f"{sum(g['hours'] for g in games):g} ч.",'date':max(dates,key=lambda d:datetime.strptime(d,'%d.%m.%Y')) if dates else '',
                     'image':game['image'],'version':1,'psn_linked':True}
                 items.append(item);added+=1

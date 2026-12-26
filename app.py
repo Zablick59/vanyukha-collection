@@ -176,6 +176,8 @@ def validate(payload):
         result[field]=(f'{number:g}/10' if field=='rating' else f'{number:g} ч.') if number is not None else ''
     if result['category']=='movies':
         result.pop('hours');result.pop('platform')
+    else:
+        result['platform']=psn_sync.normalize_platform(result['platform'])
     return result
 
 

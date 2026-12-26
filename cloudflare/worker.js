@@ -1,5 +1,5 @@
 import {sha,randomToken,equal,verifyPassword,encrypt,decrypt} from './security.js';
-import {HttpError,requireCondition,text,validate,planStats,imageURL,dateValue} from './validation.js';
+import {HttpError,requireCondition,text,validate,planStats,imageURL,dateValue,consolePlatform,normalizePlatform} from './validation.js';
 
 const cookieName='vanyukha_owner';
 const sessionLifetime=90*24*60*60;
@@ -28,12 +28,17 @@ async function applyPSN(env,stats){requireCondition(Array.isArray(stats)&&stats.
    const expressions=games.map(()=>"max(0, ? - coalesce((SELECT hours FROM psn_baseline WHERE title=?), ?))").join('+');
    const hoursArgs=games.flatMap(g=>[g.hours,g.title,g.hours]);
    const dateISO=dateValue(date);
-   const expression=`json_set(payload,'$.hours',printf('%g ч.',round(CAST(replace(coalesce(json_extract(payload,'$.hours'),'0'),' ч.','') AS REAL)+(${expressions}),1)),'$.platform',CASE WHEN lower(coalesce(json_extract(payload,'$.platform'),'')) LIKE '%ps4%' OR lower(coalesce(json_extract(payload,'$.platform'),'')) LIKE '%ps5%' OR lower(coalesce(json_extract(payload,'$.platform'),'')) LIKE '%playstation%' THEN json_extract(payload,'$.platform') ELSE trim(coalesce(json_extract(payload,'$.platform'),'') || ' + PlayStation',' +') END,'$.date',CASE WHEN ? >= substr(coalesce(json_extract(payload,'$.date'),''),7,4)||'-'||substr(coalesce(json_extract(payload,'$.date'),''),4,2)||'-'||substr(coalesce(json_extract(payload,'$.date'),''),1,2) THEN ? ELSE coalesce(json_extract(payload,'$.date'),'') END,'$.psn_linked',json('true'))`;
-   const args=[...hoursArgs,dateISO,date];
+   const platform="coalesce(json_extract(payload,'$.platform'),'')";
+   const originalPlatform=item.platform||'';
+   // If the owner changed the platform during sync, keep that newer selection.
+   const platformUpdate=`CASE WHEN ${platform}=? THEN ? WHEN instr(${platform},?)>0 THEN ${platform}
+     ELSE trim(${platform} || ' + ' || ?, ' +') END`;
+   const expression=`json_set(payload,'$.hours',printf('%g ч.',round(CAST(replace(coalesce(json_extract(payload,'$.hours'),'0'),' ч.','') AS REAL)+(${expressions}),1)),'$.platform',${platformUpdate},'$.date',CASE WHEN ? >= substr(coalesce(json_extract(payload,'$.date'),''),7,4)||'-'||substr(coalesce(json_extract(payload,'$.date'),''),4,2)||'-'||substr(coalesce(json_extract(payload,'$.date'),''),1,2) THEN ? ELSE coalesce(json_extract(payload,'$.date'),'') END,'$.psn_linked',json('true'))`;
+   const args=[...hoursArgs,originalPlatform,normalizePlatform(originalPlatform,true),consolePlatform,consolePlatform,dateISO,date];
    statements.push(env.DB.prepare(`UPDATE items SET payload=${expression}, version=version+1 WHERE id=? AND payload!=${expression}`).bind(...args,id,...args));updated++;
   }else{
    id='psn-'+(await sha(plan.key)).slice(0,24);
-   const first=games[0];const payload={id,title:first.title.replace(/[®™]/g,''),category:'games',status:'completed',rating:'',year:'',platform:'PlayStation',hours:games.reduce((n,g)=>n+g.hours,0)+' ч.',date,image:first.image,psn_linked:true};
+   const first=games[0];const payload={id,title:first.title.replace(/[®™]/g,''),category:'games',status:'completed',rating:'',year:'',platform:consolePlatform,hours:games.reduce((n,g)=>n+g.hours,0)+' ч.',date,image:first.image,psn_linked:true};
    statements.push(env.DB.prepare('INSERT INTO items VALUES (?,?,1) ON CONFLICT(id) DO NOTHING').bind(id,JSON.stringify(payload)));added++;
   }
   for(const g of games)statements.push(env.DB.prepare('INSERT INTO psn_baseline VALUES (?,?) ON CONFLICT(title) DO UPDATE SET hours=max(hours,excluded.hours)').bind(g.title,g.hours));
