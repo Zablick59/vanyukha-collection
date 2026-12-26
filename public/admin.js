@@ -9,9 +9,64 @@ function toggleGame(){$('game-fields').hidden=$('category').value!=='games';}
 function preview(){$('poster-preview').hidden=!$('image').value;$('poster-preview').src=$('image').value||'/assets/poster-placeholder.svg';}
 function ratingButtons(){document.querySelectorAll('[data-rating]').forEach(b=>b.classList.toggle('selected',Number(b.dataset.rating)===Number($('rating').value.replace(',','.'))));}
 function reset(){editing=null;$('item-form').reset();$('review-editor').open=false;$('date').value=today();$('poster-results').replaceChildren();$('poster-preview').hidden=true;$('form-heading').textContent='Добавить запись';$('save').textContent='Добавить на сайт';$('cancel-edit').hidden=true;$('delete').hidden=true;toggleGame();ratingButtons();}
-async function loadItems(){items=(await api('collection')).items;recent();}
-function recent(){const query=$('edit-search').value.toLocaleLowerCase('ru').trim();const filtered=items.filter(i=>i.title.toLocaleLowerCase('ru').includes(query));const fragment=document.createDocumentFragment();filtered.slice().reverse().slice(0,query?50:12).forEach(i=>{const b=document.createElement('button');b.type='button';b.className='recent-item';const title=document.createElement('span');title.textContent=i.title;const meta=document.createElement('small');meta.textContent=i.rating||'Редактировать';b.append(title,meta);b.addEventListener('click',()=>edit(i));fragment.append(b);});if(!filtered.length){const p=document.createElement('p');p.textContent='Ничего не найдено.';fragment.append(p);}$('recent-items').replaceChildren(fragment);}
-function edit(item){editing=item;['title','category','status','year','comment','review','platform','image'].forEach(k=>$(k).value=item[k]||'');$('rating').value=(item.rating||'').replace('/10','');$('hours').value=(item.hours||'').replace(' ч.','');$('date').value=item.date?item.date.split('.').reverse().join('-'):'';$('review-editor').open=!!(item.review||'').trim();$('form-heading').textContent='Редактировать запись';$('save').textContent='Сохранить изменения';$('cancel-edit').hidden=false;$('delete').hidden=false;$('poster-results').replaceChildren();toggleGame();ratingButtons();preview();$('item-form').scrollIntoView({behavior:'smooth',block:'start'});}
+async function loadItems(){
+  items=(await api('collection')).items;
+  recent();
+  renderWishlist();
+}
+function entryButton(item, caption, onClick){
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='recent-item';
+  const title=document.createElement('span');
+  title.textContent=item.title;
+  const meta=document.createElement('small');
+  meta.textContent=caption;
+  button.append(title,meta);
+  button.addEventListener('click',onClick);
+  return button;
+}
+function recent(){
+  const query=$('edit-search').value.toLocaleLowerCase('ru').trim();
+  const rows=items.filter(item=>item.title.toLocaleLowerCase('ru').includes(query))
+    .reverse().slice(0,query?50:12);
+  const buttons=rows.map(item=>entryButton(item,item.status==='wishlist'?'В планах':item.rating||'Редактировать',()=>edit(item)));
+  $('recent-items').replaceChildren(...(buttons.length?buttons:['Ничего не найдено.']));
+}
+function renderWishlist(){
+  const rows=items.filter(item=>item.status==='wishlist').reverse();
+  const buttons=rows.map(item=>entryButton(
+    item,item.category==='games'?'Поиграл':'Посмотрел',()=>edit(item,true)
+  ));
+  $('wishlist-items').replaceChildren(...(buttons.length?buttons:['Список пока пуст.']));
+}
+function edit(item, markCompleted=false){
+  if($('save').disabled)return;
+  editing=item;
+  for(const key of ['title','category','status','year','comment','review','platform','image']){
+    $(key).value=item[key]||'';
+  }
+  $('rating').value=(item.rating||'').replace('/10','');
+  $('hours').value=(item.hours||'').replace(' ч.','');
+  $('date').value=item.date?item.date.split('.').reverse().join('-'):'';
+  if(markCompleted){
+    $('status').value='completed';
+    $('date').value=today();
+  }
+  $('review-editor').open=!!(item.review||'').trim();
+  $('form-heading').textContent=markCompleted
+    ? (item.category==='games'?'Отметить, что поиграл':'Отметить просмотренным')
+    : 'Редактировать запись';
+  $('save').textContent='Сохранить изменения';
+  $('cancel-edit').hidden=false;
+  $('delete').hidden=false;
+  $('poster-results').replaceChildren();
+  message('');
+  toggleGame();
+  ratingButtons();
+  preview();
+  $('form-heading').scrollIntoView({behavior:'smooth',block:'start'});
+}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{csrf=(await api('login',{method:'POST',body:JSON.stringify({password:$('password').value})})).csrf;sessionChecked=Date.now();$('password').value='';message('');await showOwner();}catch(err){message(err.message);}finally{b.disabled=false;}});
 $('logout').addEventListener('click',async()=>{try{await api('logout',{method:'POST',body:'{}'});showLogin();message('Ты вышел из панели.');}catch(e){message(e.message);}});
 $('category').addEventListener('change',toggleGame);$('image').addEventListener('change',preview);$('rating').addEventListener('input',ratingButtons);$('edit-search').addEventListener('input',recent);$('cancel-edit').addEventListener('click',()=>{reset();message('');});document.querySelectorAll('[data-rating]').forEach(b=>b.addEventListener('click',()=>{$('rating').value=b.dataset.rating;ratingButtons();}));

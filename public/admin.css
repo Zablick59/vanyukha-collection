@@ -2,6 +2,8 @@ body {font-family:system-ui,-apple-system,sans-serif;}header a {text-decoration:
 
 .review-editor{margin-top:16px;border-top:1px solid #333;padding-top:8px;}.review-editor textarea{line-height:1.6;}
 .login-note{font-size:13px;line-height:1.6;margin-bottom:0;}
+#wishlist-items .recent-item small{color:#ffa0ac;font-weight:650;}
+#wishlist-items .recent-item:last-child{margin-bottom:0;}
 .psn-token-help{margin-top:12px;line-height:1.5;}
 .psn-token-help p{margin:8px 0;}
 #settings-form button[type=submit]{margin-top:12px;}
