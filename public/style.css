@@ -8,9 +8,10 @@
         .vanyukha-text { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 36px; text-transform: uppercase; letter-spacing: 2px; }
         .collections-text { font-family: 'Great Vibes', cursive; font-size: 42px; color: #ffffff; margin-left: 2px; }
 
-        .rainbow-text {
+        .rainbow-text, nav button.active {
             background: linear-gradient(45deg, #ff5e5e, #ffb347, #ffde59, #38e54d, #00cbfd, #cb6ce6, #ff66c4);
             -webkit-background-clip: text;
+            background-clip: text;
             -webkit-text-fill-color: transparent;
             display: inline-block;
         }
@@ -73,7 +74,7 @@
         }
     [hidden] { display: none !important; }
 a {color:inherit;} .site-title {text-decoration:none;} nav button {background:none;border:0;color:var(--text-muted);font:800 13px 'Montserrat',sans-serif;cursor:pointer;min-height:44px;padding:8px 0;}
-nav button.active {color:#ff8291;} nav {align-items:center;flex-wrap:wrap;justify-content:flex-end;}
+nav {align-items:center;flex-wrap:wrap;justify-content:flex-end;}
 .collection-heading {display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:32px;}
 h1 {font-size:clamp(24px,3vw,38px);margin:0;letter-spacing:-1px;}.eyebrow {font-size:11px;letter-spacing:3px;color:var(--text-muted);font-weight:700;}
 .muted {color:var(--text-muted);font-size:13px;}.search-symbol {font-size:36px;line-height:1;}.search-wrapper {flex-wrap:wrap;}.search-bar {flex:1;min-width:260px;} .search-bar:focus-within {width:auto;}
