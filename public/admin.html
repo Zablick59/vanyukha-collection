@@ -14,5 +14,22 @@
 <div class="actions"><button class="primary" id="save" type="submit">Добавить на сайт</button><button id="cancel-edit" type="button" hidden>Отменить</button><button id="delete" class="danger" type="button" hidden>Удалить</button></div></form></section>
 <aside><section class="panel"><h2>PlayStation</h2><p id="psn-schedule" class="muted">Автоматически раз в неделю.</p><p id="psn-status" role="status">Проверяю состояние…</p><button id="psn-sync" type="button">Обновить сейчас</button></section>
 <section class="panel"><h2>Последние записи</h2><label for="edit-search">Найти для редактирования</label><input id="edit-search" type="search" placeholder="Название фильма или игры"><div id="recent-items" class="recent-items"></div></section>
-<section class="panel"><details><summary>Настройки сервисов</summary><p class="muted">Ключи хранятся на сервере и не публикуются.</p><form id="settings-form"><label for="setting-key">Сервис</label><select id="setting-key"><option value="PSN_NPSSO">PlayStation: NPSSO</option><option value="TMDB_ACCESS_TOKEN">TMDB: API Read Access Token</option></select><label for="setting-value">Новый ключ</label><input id="setting-value" type="password" autocomplete="off" maxlength="2000" required><button type="submit">Сохранить ключ</button></form><p class="muted">Когда токен PSN истечёт, здесь можно заменить его. Ошибка обновления не удалит коллекцию.</p></details></section></aside></div></div>
+<section class="panel"><details><summary>Настройки сервисов</summary>
+<form id="settings-form" method="post">
+  <label for="setting-key">Сервис</label>
+  <select id="setting-key">
+    <option value="PSN_NPSSO">PlayStation: NPSSO</option>
+    <option value="TMDB_ACCESS_TOKEN">TMDB: API Read Access Token</option>
+  </select>
+  <div id="psn-token-help" class="psn-token-help">
+    <a class="button" href="https://ca.account.sony.com/api/v1/ssocookie" target="_blank" rel="noopener noreferrer">Получить токен PlayStation ↗</a>
+    <p class="muted" id="psn-token-instructions">Скопируй значение <code>npsso</code> или весь ответ Sony и вставь в поле «Новый ключ».</p>
+    <p class="muted">Если Sony не показала токен, <a href="https://www.playstation.com/" target="_blank" rel="noopener noreferrer">войди в PlayStation</a> в том же браузере и открой ссылку на токен ещё раз.</p>
+  </div>
+  <label for="setting-value">Новый ключ</label>
+  <input id="setting-value" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000" aria-describedby="psn-token-instructions" required>
+  <button type="submit">Сохранить ключ</button>
+  <p id="settings-message" class="message" role="status"></p>
+</form>
+</details></section></aside></div></div>
 </main></body></html>

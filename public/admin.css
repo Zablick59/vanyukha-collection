@@ -2,6 +2,11 @@ body {font-family:system-ui,-apple-system,sans-serif;}header a {text-decoration:
 
 .review-editor{margin-top:16px;border-top:1px solid #333;padding-top:8px;}.review-editor textarea{line-height:1.6;}
 .login-note{font-size:13px;line-height:1.6;margin-bottom:0;}
+.psn-token-help{margin-top:12px;line-height:1.5;}
+.psn-token-help p{margin:8px 0;}
+#settings-form button[type=submit]{margin-top:12px;}
+#settings-message{margin:8px 0 0;}
+#settings-message:empty{margin:0;}
 select{appearance:none;-webkit-appearance:none;padding-right:48px;background-image:url('/assets/select-chevron.svg');background-repeat:no-repeat;background-position:right 16px center;background-size:18px 18px;}
 .owner-heading{margin:0;letter-spacing:2px;}
 /* iOS date inputs miscalculate 100% width when their own padding is nonzero.

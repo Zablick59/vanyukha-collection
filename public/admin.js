@@ -22,7 +22,56 @@ $('poster-file').addEventListener('change',async()=>{const file=$('poster-file')
 function localTime(value){if(!value)return 'ещё не было';return new Date(value).toLocaleString('ru-RU');}
 async function psnStatus(){try{const s=await api('psn');$('psn-schedule').textContent=s.ready===false?'Автообновление пока не подключено.':'Автоматически раз в неделю.';$('psn-status').textContent=(s.running||syncing?'Обновление выполняется…\n':'')+(!s.configured?'Сначала добавь токен в настройках.\n':'')+`Успешно: ${localTime(s.last_success)}\nСледующее: ${localTime(s.next_run)}`+(s.error?'\n'+s.error:'');$('psn-sync').disabled=syncing||s.running||!s.configured||s.ready===false;$('psn-sync').textContent=syncing||s.running?'Обновляю…':'Обновить сейчас';}catch(e){message(e.message);}}
 $('psn-sync').addEventListener('click',async()=>{if(syncing)return;syncing=true;$('psn-sync').disabled=true;$('psn-sync').textContent='Обновляю…';message('Получаю свежую статистику PlayStation…',true);try{const result=await api('psn/sync',{method:'POST',body:'{}'});message(result.message||'Синхронизация запущена. Результат появится здесь.',true);await loadItems();}catch(e){message(e.message);}finally{syncing=false;await psnStatus();}});
-$('settings-form').addEventListener('submit',async e=>{e.preventDefault();try{await api('settings',{method:'POST',body:JSON.stringify({key:$('setting-key').value,value:$('setting-value').value})});$('setting-value').value='';message('Ключ сохранён на сервере.',true);await psnStatus();}catch(err){message(err.message);}});
+const settingKey=$('setting-key');
+const settingValue=$('setting-value');
+const settingsMessage=$('settings-message');
+function showSettingsMessage(text,success=false){
+  settingsMessage.textContent=text;
+  settingsMessage.classList.toggle('success',success);
+}
+function updateSettingsHelp(){
+  const isPlayStation=settingKey.value==='PSN_NPSSO';
+  $('psn-token-help').hidden=!isPlayStation;
+  if(isPlayStation)settingValue.setAttribute('aria-describedby','psn-token-instructions');
+  else settingValue.removeAttribute('aria-describedby');
+}
+settingKey.addEventListener('change',()=>{
+  settingValue.value='';
+  showSettingsMessage('');
+  updateSettingsHelp();
+});
+updateSettingsHelp();
+$('settings-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const key=settingKey.value;
+  let value=settingValue.value.trim();
+  if(key==='PSN_NPSSO'){
+    if(value.startsWith('{')){
+      try{value=JSON.parse(value)?.npsso;}catch{value='';}
+    }
+    if(typeof value!=='string'||!/^[A-Za-z0-9]{64}$/.test(value)){
+      showSettingsMessage('Вставь 64 символа токена NPSSO или весь ответ Sony с полем npsso.');
+      return;
+    }
+  }
+  const button=e.submitter;
+  button.disabled=true;
+  settingKey.disabled=true;
+  settingValue.readOnly=true;
+  showSettingsMessage('Сохраняю ключ…');
+  try{
+    await api('settings',{method:'POST',body:JSON.stringify({key,value})});
+    settingValue.value='';
+    showSettingsMessage('Ключ сохранён.',true);
+    await psnStatus();
+  }catch(err){
+    showSettingsMessage(err.message);
+  }finally{
+    button.disabled=false;
+    settingKey.disabled=false;
+    settingValue.readOnly=false;
+  }
+});
 async function refreshSession(){csrf=(await api('session')).csrf;sessionChecked=Date.now();}
 (async()=>{try{await refreshSession();await showOwner();}catch{showLogin();}})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&csrf&&Date.now()-sessionChecked>60000)refreshSession().catch(()=>{});});
