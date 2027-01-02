@@ -149,11 +149,11 @@ class PSNTests(unittest.TestCase):
         self.assertNotIn('secret',storage.setting('psn_error'))
         self.assertTrue(storage.setting('psn_next_run'));self.assertFalse(psn_sync.LOCK.locked())
 
-    def test_success_sets_weekly_schedule(self):
+    def test_success_sets_three_day_schedule(self):
         with patch('psn_sync.fetch_stats',return_value=[]):
             psn_sync.LOCK.acquire();psn_sync.run_sync()
         from datetime import datetime
         last=datetime.fromisoformat(storage.setting('psn_last_success'));due=datetime.fromisoformat(storage.setting('psn_next_run'))
-        self.assertAlmostEqual((due-last).total_seconds(),7*24*3600,delta=1)
+        self.assertEqual((due-last).total_seconds(),3*24*3600)
 
 if __name__=='__main__': unittest.main(verbosity=2)

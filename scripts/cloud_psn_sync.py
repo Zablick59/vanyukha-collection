@@ -19,7 +19,7 @@ try:
     if config.get('running'):
         print('Sync already running.');sys.exit(0)
     if not config.get('due') and os.environ.get('FORCE_SYNC')!='1':
-        print('Weekly sync is not due.');sys.exit(0)
+        print('Scheduled sync is not due.');sys.exit(0)
     if not config.get('token'): raise ValueError('missing PSN token')
     response=requests.post(endpoint,headers=headers,json={'state':'started'},timeout=30);response.raise_for_status();started=True
     client=PSNAWP(config['token'])

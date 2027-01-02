@@ -3,9 +3,14 @@ import {HttpError,requireCondition,text,validate,planStats,imageURL,dateValue,co
 
 const cookieName='vanyukha_owner';
 const sessionLifetime=90*24*60*60;
+const psnSyncInterval=3*24*60*60*1000;
 const now=()=>Math.floor(Date.now()/1000);
 const json=(value,status=200,headers={})=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers}});
 async function setting(env,key,fallback=''){const row=await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();return row?.value??fallback;}
+function nextPSNSync(lastSuccess){
+ const last=Date.parse(lastSuccess);
+ return Number.isFinite(last)?new Date(last+psnSyncInterval).toISOString():'';
+}
 function setStatement(env,key,value){return env.DB.prepare('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key,String(value));}
 async function set(env,key,value){await setStatement(env,key,value).run();}
 async function providerSecret(env,key){const stored=await setting(env,key);return stored?decrypt(stored,env.APP_SECRET):(env[key]||'');}
@@ -51,10 +56,10 @@ async function applyPSN(env,stats){requireCondition(Array.isArray(stats)&&stats.
 async function route(request,env,ctx){const url=new URL(request.url),path=url.pathname,method=request.method;
  if(path.startsWith('/api/internal/')){
   await syncOwner(request,env);
-  if(path==='/api/internal/psn'&&method==='GET'){const token=await providerSecret(env,'PSN_NPSSO');const due=await setting(env,'psn_next_run');return json({token,due:!due||Date.now()>=Date.parse(due)||await setting(env,'psn_requested')==='1',running:Number(await setting(env,'psn_running_until','0'))>now()});}
+  if(path==='/api/internal/psn'&&method==='GET'){const token=await providerSecret(env,'PSN_NPSSO');const due=nextPSNSync(await setting(env,'psn_last_success'));return json({token,due:!due||Date.now()>=Date.parse(due)||await setting(env,'psn_requested')==='1',running:Number(await setting(env,'psn_running_until','0'))>now()});}
   if(path==='/api/internal/psn'&&method==='POST'){const payload=await body(request);if(payload.state==='started'){const until=now()+900;const result=await env.DB.prepare("INSERT INTO settings VALUES ('psn_running_until',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(value AS INTEGER)<=?").bind(String(until),now()).run();requireCondition(result.meta.changes>0,409,'Обновление уже выполняется.');await set(env,'psn_last_attempt',new Date().toISOString());return json({ok:true});}
    if(payload.state==='failed'){const errors={auth:'Токен PlayStation истёк. Обнови его в настройках.',network:'Sony временно не отвечает. Попробуй обновить позже.',service:'Не удалось завершить обновление PlayStation. Попробуй ещё раз.'};await env.DB.batch([setStatement(env,'psn_error',errors[payload.reason]||errors.service),setStatement(env,'psn_running_until','0')]);return json({ok:true});}
-   if(payload.state==='completed'){const timestamp=new Date().toISOString();await env.DB.batch([setStatement(env,'psn_last_success',timestamp),setStatement(env,'psn_next_run',new Date(Date.now()+7*86400000).toISOString()),setStatement(env,'psn_error',''),setStatement(env,'psn_requested','0'),setStatement(env,'psn_running_until','0')]);return json({ok:true});}
+   if(payload.state==='completed'){const timestamp=new Date().toISOString();await env.DB.batch([setStatement(env,'psn_last_success',timestamp),setStatement(env,'psn_error',''),setStatement(env,'psn_requested','0'),setStatement(env,'psn_running_until','0')]);return json({ok:true});}
    requireCondition(Number(await setting(env,'psn_running_until','0'))>now(),409,'Сначала запусти обновление.');return json(await applyPSN(env,payload.stats));}
   throw new HttpError(404,'Не найдено.');
  }
@@ -76,7 +81,14 @@ async function route(request,env,ctx){const url=new URL(request.url),path=url.pa
  if(/^\/media\/[a-f0-9]+\.jpg$/.test(path)&&method==='GET'){const image=await env.DB.prepare('SELECT data,mime FROM posters WHERE id=?').bind(path.split('/').at(-1)).first();requireCondition(image,404,'Не найдено.');return new Response(Array.isArray(image.data)?new Uint8Array(image.data):image.data,{headers:{'Content-Type':image.mime,'Cache-Control':'public, max-age=31536000, immutable'}});}
  if(path==='/api/posters'&&method==='GET'){await owner(request,env);return posters(request,env);}
  if(path==='/api/settings'&&method==='POST'){await owner(request,env);const payload=await body(request);requireCondition(['PSN_NPSSO','TMDB_ACCESS_TOKEN'].includes(payload.key));const value=text(payload.value,2000);if(payload.key==='PSN_NPSSO')requireCondition(/^[a-zA-Z0-9]{64}$/.test(value));await set(env,payload.key,await encrypt(value,env.APP_SECRET));return json({ok:true});}
- if(path==='/api/psn'&&method==='GET'){await owner(request,env);const keys=['psn_last_success','psn_last_attempt','psn_next_run','psn_error','psn_running_until'];const values=await Promise.all(keys.map(k=>setting(env,k)));return json({last_success:values[0],last_attempt:values[1],next_run:values[2],error:values[3],running:Number(values[4])>now(),configured:!!(await providerSecret(env,'PSN_NPSSO')),ready:!!env.PSN_RUNNER,mode:'cloud'});}
+ if(path==='/api/psn'&&method==='GET'){
+  await owner(request,env);
+  const [lastSuccess,lastAttempt,error,runningUntil]=await Promise.all(
+   ['psn_last_success','psn_last_attempt','psn_error','psn_running_until'].map(key=>setting(env,key))
+  );
+  return json({last_success:lastSuccess,last_attempt:lastAttempt,next_run:nextPSNSync(lastSuccess),
+   error,running:Number(runningUntil)>now(),configured:!!(await providerSecret(env,'PSN_NPSSO')),ready:!!env.PSN_RUNNER,mode:'cloud'});
+ }
  if(path==='/api/psn/sync'&&method==='POST'){
   await owner(request,env);requireCondition(await providerSecret(env,'PSN_NPSSO'),400,'Сначала сохрани токен PlayStation.');requireCondition(env.PSN_RUNNER,503,'Обновление PlayStation ещё не подключено.');
   const task=env.PSN_RUNNER.fetch('https://psn.internal/sync',{method:'POST',headers:{Authorization:'Bearer '+env.PSN_SYNC_SECRET,'Content-Type':'application/json'},body:JSON.stringify({force:true})});ctx?.waitUntil(task.then(()=>{},()=>{}));

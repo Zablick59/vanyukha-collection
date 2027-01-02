@@ -1,4 +1,4 @@
-"""Weekly server job. No credentials, profile IDs or auth responses in public data."""
+"""PlayStation sync job. No credentials, profile IDs or auth responses in public data."""
 import hashlib
 import json
 import os
@@ -12,6 +12,7 @@ LOCK=threading.Lock()
 CLIENT=None
 CLIENT_TOKEN=None
 CONSOLE_PLATFORM = 'PS5 Pro'
+SYNC_INTERVAL = timedelta(days=3)
 
 
 def now(): return datetime.now(timezone.utc)
@@ -108,9 +109,10 @@ def run_sync():
         stats=fetch_stats()
         backup()
         result=apply_stats(stats)
-        storage.put_setting('psn_last_success',stamp(now()))
+        finished=now()
+        storage.put_setting('psn_last_success',stamp(finished))
         storage.put_setting('psn_error','')
-        storage.put_setting('psn_next_run',stamp(now()+timedelta(days=7)))
+        storage.put_setting('psn_next_run',stamp(finished+SYNC_INTERVAL))
         return result
     except Exception as exc:
         # Never print exception messages: third-party HTTP exceptions can contain tokens.
